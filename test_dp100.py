@@ -60,4 +60,9 @@ f = gen_frame(0x35, set_payload(False, 0, 0, 0, 0))
 assert f[0] == 0xFB and f[1] == 0x35 and f[3] == 10
 assert crc16(f[:-2]) == f[4 + 10] | (f[5 + 10] << 8)
 
+# 8. Short and empty reports are rejected, not an IndexError (a flaky
+#    unplug must not read as a disconnect).
+for short in (b"", b"\xfa", b"\xfa\x30", b"\xfa\x30\x00"):
+    assert parse_frame(short) is None
+
 print("test_dp100: all assertions passed")

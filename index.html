@@ -35,8 +35,6 @@ button:hover { filter:brightness(1.2); }
 button:disabled { opacity:.4; cursor:default; filter:none; }
 button.dirty { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc); }
 #msg { color:var(--mut); min-height:18px; }
-#state { margin-top:8px; color:var(--mut); min-height:18px; }
-#state.on { color:#ff9d94; }
 a { color:var(--acc); }
 #lampwrap { display:flex; gap:12px; align-items:center; margin-top:12px; }
 #sliderbox { position:relative; flex:1; }
@@ -50,14 +48,17 @@ a { color:var(--acc); }
 #outslider:disabled::-webkit-slider-thumb { opacity:.4; cursor:default; }
 #outslider.on::-webkit-slider-thumb { background-color:#7f2a2a; border-color:#a04343; }
 #events { font:12px/1.6 ui-monospace, monospace; background:#0d1116;
-          border-radius:6px; padding:8px 12px; max-height:220px;
-          overflow-y:auto; color:var(--mut); white-space:pre-wrap; }
+          border:1px solid var(--line); border-radius:6px; padding:8px 12px;
+          margin-top:10px; max-height:220px; overflow-y:auto;
+          color:var(--mut); white-space:pre-wrap; }
 #lamp { width:22px; height:22px; border-radius:50%;
         border:1px solid var(--line); }
 #lamp.on  { background:#e0392b; box-shadow:0 0 14px 2px #ff4b3e; }
 #lamp.off { background:#2fae5a; box-shadow:0 0 14px 2px #37c76a; }
 canvas { width:100%; height:130px; display:block; background:#0d1116;
-         border-radius:6px; }
+         border:1px solid var(--line); border-radius:6px; }
+.trange { display:flex; justify-content:space-between; color:var(--mut);
+          font:12px ui-monospace, monospace; margin:4px 2px 0; }
 #tbl { border-collapse:collapse; min-width:480px; margin-top:8px; }
 #tbl th { text-align:right; color:var(--mut); font-size:11px; font-weight:normal;
           padding:2px 12px; }
@@ -79,7 +80,6 @@ canvas { width:100%; height:130px; display:block; background:#0d1116;
     <span>temp <b id="temp">—</b> °C</span>
     <span>mode <b id="mode">—</b></span>
   </div>
-  <div id="state">output off</div>
 </section>
 
 <section>
@@ -109,6 +109,7 @@ canvas { width:100%; height:130px; display:block; background:#0d1116;
     <span id="logst"></span>
   </div>
   <canvas id="plot" width="1600" height="260" style="margin-top:8px"></canvas>
+  <div class="trange"><span id="t0"></span><span id="t1"></span></div>
   <div id="events"></div>
 </section>
 </main>
@@ -116,7 +117,7 @@ canvas { width:100%; height:130px; display:block; background:#0d1116;
 <script>
 const $ = id => document.getElementById(id);
 const F = n => (n/1000).toFixed(3);
-let lastEvents = 0;
+let lastEvent = null;
 let plot = {v:[], i:[], first:"", last:""};   // the whole log, downsampled
 let plotAt = 0;
 let on = false;
@@ -167,10 +168,17 @@ function fill() {
   sl.style.background = `linear-gradient(90deg,#24435c ${sl.value}%,#0d1116 ${sl.value}%)`;
 }
 async function setOut(o) {
+  // the same range check Apply enforces: the slider must not bypass it,
+  // and it must not commit unconfirmed edits
+  const v = Math.round(+$("vset").value * 1000);
+  const i = Math.round(+$("iset").value * 1000);
+  if (!(v > 0 && v <= 20000) || !(i >= 0 && i <= 5500)) {
+    sl.value = 0; fill();
+    msg("fix Set V / Set I first");
+    return;
+  }
   try {
-    await post("/api/apply", {output:o,
-      vset:Math.round(+$("vset").value * 1000),
-      iset:Math.round(+$("iset").value * 1000)});
+    await post("/api/apply", {output:o, vset:v, iset:i});
   } catch (e) { msg("failed: " + e.message); }
 }
 sl.addEventListener("pointerdown", () => { dragging = true; moved = false;
@@ -223,30 +231,28 @@ function draw() {
   const n = plot.v.length;
   if (n < 2) return;
   const H = c.height / 2;
+  // each strip: a label band the trace cannot enter, then its plot area
   const strip = (arr, color, name, unit, top) => {
     const max = Math.max(...arr) * 1.1 || 0.1;
-    ctx.strokeStyle = "#1c242e"; ctx.lineWidth = 2;
-    for (const f of [0.25, 0.5, 0.75]) {
-      const y = top*H + H*f;
-      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke();
-    }
+    const p0 = top*H + 30, p1 = top*H + H - 8;
     ctx.font = "24px system-ui"; ctx.fillStyle = color;
     ctx.fillText(`${name}  max ${Math.max(...arr).toFixed(3)} ${unit}`,
-                 10, top*H + 28);
+                 10, top*H + 22);
+    ctx.strokeStyle = "#1c242e"; ctx.lineWidth = 2;
+    for (const f of [0.25, 0.5, 0.75]) {
+      const y = p0 + (p1 - p0) * f;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke();
+    }
     ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath();
     for (let k = 0; k < arr.length; k++) {
       const x = k / (arr.length - 1) * c.width;
-      const y = top*H + H - 10 - arr[k] / max * (H - 24);
+      const y = p1 - (arr[k] / max) * (p1 - p0);
       k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
     }
     ctx.stroke();
   };
   strip(plot.v, "#39c2ff", "V", "V", 0);
   strip(plot.i, "#f87171", "I", "A", 1);
-  ctx.font = "22px system-ui"; ctx.fillStyle = "#7d8b99";
-  ctx.fillText(plot.first, 10, c.height - 8);
-  ctx.fillText(plot.last, c.width - 10 - ctx.measureText(plot.last).width,
-               c.height - 8);
 }
 
 async function tick() {
@@ -255,10 +261,14 @@ async function tick() {
     $("conn").textContent = s.connected ? "" : "— supply not connected";
     document.querySelectorAll("button").forEach(b => b.disabled = !s.connected);
     sl.disabled = !s.connected;
-    if (s.events && s.events.length !== lastEvents) {
-      lastEvents = s.events.length;
+    if (s.events && s.events.length && s.events[s.events.length - 1] !== lastEvent) {
+      lastEvent = s.events[s.events.length - 1];
       const box = $("events");
-      box.innerHTML = s.events.map(l => `<div>${l}</div>`).join("");
+      box.replaceChildren(...s.events.map(l => {
+        const d = document.createElement("div");
+        d.textContent = l;               // events are data, not markup
+        return d;
+      }));
       box.scrollTop = box.scrollHeight;
     }
     if (s.device) $("dev").textContent =
@@ -274,10 +284,6 @@ async function tick() {
       $("vin").textContent = F(i.vin);
       $("temp").textContent = (i.temp1/10).toFixed(1);
       $("mode").textContent = `0x${i.out_mode.toString(16)}${i.work_st ? " fault" : ""}`;
-      $("state").textContent = on
-        ? "OUTPUT ON — closing this page does not turn it off"
-        : "output off";
-      $("state").className = on ? "on" : "";
       $("lamp").className = on ? "on" : "off";
       sl.classList.toggle("on", on);
       if (!dragging) { sl.value = on ? 100 : 0; fill(); }
@@ -293,6 +299,10 @@ async function tick() {
       $("logst").textContent = s.log_file
         ? `${s.log_rows} rows — one row per 0.5 s — ${s.log_file.split("/").pop()}`
         : "";
+      if (plot.v.length) {
+        $("t0").textContent = plot.first;
+        $("t1").textContent = plot.last;
+      }
       if (Date.now() - plotAt > 5000) { plotAt = Date.now(); refreshPlot(); }
     }
   } catch (e) { $("conn").textContent = "— server unreachable"; }

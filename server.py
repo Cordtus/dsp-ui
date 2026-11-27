@@ -16,6 +16,7 @@ import os
 import pathlib
 import sys
 import threading
+import time
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent))
 from dp100 import DP100  # noqa: E402
@@ -53,10 +54,9 @@ class Log:
 
     def write(self, snap):
         with self.lock:
-            if self.name is None or snap.get("info") is None or snap.get("set") is None:
+            i, s = snap.get("info"), snap.get("set")
+            if self.name is None or i is None or s is None:
                 return
-            i = snap["info"]
-            s = snap["set"]
             with open(self.name, "a", newline="") as f:
                 f.write(f"{datetime.datetime.now().isoformat(timespec='milliseconds')},"
                         f"{i['vout']},{i['iout']},{s['vset']},{s['iset']},"
@@ -149,7 +149,7 @@ def logger():
                 print(f"\r\033[K[{stamp}] waiting for the supply…",
                       end="", flush=True)
         n += 1
-        threading.Event().wait(0.5)
+        time.sleep(0.5)
 
 
 if __name__ == "__main__":

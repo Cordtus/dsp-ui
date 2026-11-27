@@ -54,7 +54,7 @@ def gen_frame(op_code, data=b""):
 
 def parse_frame(report):
     """Return (op_code, raw_data) from a 64-byte read, or None."""
-    if not report or report[0] != D2H:
+    if not report or len(report) < 4 or report[0] != D2H:
         return None
     op = report[1]
     length = report[3]
@@ -132,12 +132,13 @@ class DP100:
         self.thread.start()
 
     def request(self, op, data=b"", timeout=2.0):
-        """Send one frame, wait for its reply. Returns raw bytes."""
+        """Send one frame, wait for its reply. Returns raw bytes; raises on
+        failure — a failed command never looks like success."""
         done = queue.Queue()
         self.actions.put((op, data, done))
         op_in, raw = done.get(timeout=timeout)
-        if op_in != op:
-            raise RuntimeError(f"reply for 0x{op:02x} lost")
+        if isinstance(raw, Exception):
+            raise raw
         return raw
 
     def _loop(self):
