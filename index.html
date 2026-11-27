@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>DP100</title>
+<style>
+:root { --bg:#101418; --panel:#1a2027; --ink:#e8edf2; --mut:#7d8b99;
+        --acc:#39c2ff; --ok:#4ade80; --bad:#f87171; --line:#2a3340; }
+* { box-sizing:border-box; }
+body { margin:0; background:var(--bg); color:var(--ink);
+       font:14px/1.4 system-ui, sans-serif; }
+main { max-width:900px; margin:0 auto; padding:16px; display:grid;
+       gap:14px; grid-template-columns:1fr 1fr; }
+h1 { font-size:15px; margin:0; grid-column:1/-1; display:flex; gap:12px;
+     align-items:baseline; }
+h1 .st { font-weight:normal; color:var(--mut); }
+section { background:var(--panel); border:1px solid var(--line);
+          border-radius:10px; padding:14px; }
+section.wide { grid-column:1/-1; }
+.big { display:flex; gap:28px; align-items:baseline; }
+.big .v { font-size:52px; font-weight:600; font-variant-numeric:tabular-nums; }
+.big .u { color:var(--mut); font-size:18px; }
+.row { display:flex; gap:14px; flex-wrap:wrap; color:var(--mut); margin-top:8px;
+       align-items:center; }
+.row b { color:var(--ink); font-variant-numeric:tabular-nums; }
+label { display:block; color:var(--mut); font-size:12px; margin-bottom:2px; }
+input { width:100%; background:#0d1116; color:var(--ink);
+        border:1px solid var(--line); border-radius:6px; padding:6px 8px;
+        font:inherit; }
+input:disabled { opacity:.45; }
+button { background:#24435c; color:var(--ink); border:1px solid #35586f;
+         border-radius:6px; padding:8px 14px; font:inherit; cursor:pointer; }
+button:hover { filter:brightness(1.2); }
+button:disabled { opacity:.4; cursor:default; filter:none; }
+button.dirty { border-color:var(--acc); box-shadow:0 0 0 1px var(--acc); }
+#msg { color:var(--mut); min-height:18px; }
+#state { margin-top:8px; color:var(--mut); min-height:18px; }
+#state.on { color:#ff9d94; }
+a { color:var(--acc); }
+#lampwrap { display:flex; gap:12px; align-items:center; margin-top:12px; }
+#sliderbox { position:relative; flex:1; }
+#outslider { -webkit-appearance:none; appearance:none; width:100%; height:44px;
+             border:1px solid var(--line); border-radius:22px; outline:none;
+             background:#0d1116; }
+#outslider::-webkit-slider-thumb { -webkit-appearance:none; width:76px; height:40px;
+    border-radius:20px; border:1px solid #35586f; cursor:grab;
+    background:#24435c url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24"><path d="M6 4l8 8-8 8M13 4l8 8-8 8" stroke="%23cfe3f0" stroke-width="2.2" fill="none"/></svg>') center/22px no-repeat; }
+#outslider:active::-webkit-slider-thumb { cursor:grabbing; }
+#outslider:disabled::-webkit-slider-thumb { opacity:.4; cursor:default; }
+#outslider.on::-webkit-slider-thumb { background-color:#7f2a2a; border-color:#a04343; }
+#events { font:12px/1.6 ui-monospace, monospace; background:#0d1116;
+          border-radius:6px; padding:8px 12px; max-height:220px;
+          overflow-y:auto; color:var(--mut); white-space:pre-wrap; }
+#lamp { width:22px; height:22px; border-radius:50%;
+        border:1px solid var(--line); }
+#lamp.on  { background:#e0392b; box-shadow:0 0 14px 2px #ff4b3e; }
+#lamp.off { background:#2fae5a; box-shadow:0 0 14px 2px #37c76a; }
+canvas { width:100%; height:130px; display:block; background:#0d1116;
+         border-radius:6px; }
+#tbl { border-collapse:collapse; min-width:480px; margin-top:8px; }
+#tbl th { text-align:right; color:var(--mut); font-size:11px; font-weight:normal;
+          padding:2px 12px; }
+#tbl td { text-align:right; padding:1px 12px; font-size:12px;
+          font-variant-numeric:tabular-nums; color:var(--ink); }
+#tbl th:first-child, #tbl td:first-child { text-align:left; }
+</style>
+</head>
+<body>
+<main>
+<h1>DP100 <span class="st" id="dev"></span><span class="st" id="conn"></span></h1>
+
+<section>
+  <div class="big"><span class="v" id="vout">—</span><span class="u">V</span>
+    <span class="v" id="iout">—</span><span class="u">A</span></div>
+  <div class="row">
+    <span>set <b id="vset_r">—</b> V / <b id="iset_r">—</b> A</span>
+    <span>in <b id="vin">—</b> V</span>
+    <span>temp <b id="temp">—</b> °C</span>
+    <span>mode <b id="mode">—</b></span>
+  </div>
+  <div id="state">output off</div>
+</section>
+
+<section>
+  <div class="grid" style="display:grid; grid-template-columns:repeat(4,1fr); gap:10px">
+    <div><label>Set V</label><input id="vset" title="turn the output off to change values"></div>
+    <div><label>Set I (A)</label><input id="iset" title="turn the output off to change values"></div>
+    <div><label>OVP (V)</label><input id="ovp" disabled title="set on the device keys"></div>
+    <div><label>OCP (A)</label><input id="ocp" disabled title="set on the device keys"></div>
+  </div>
+  <div class="row" style="margin-top:10px">
+    <button id="apply" title="turn the output off to change values">Apply</button>
+    <span id="msg"></span>
+  </div>
+  <div id="lampwrap">
+    <div id="sliderbox">
+      <input type="range" id="outslider" min="0" max="100" value="0"
+             aria-label="Output: slide to turn on, click to turn off">
+    </div>
+    <div id="lamp" class="off" title="red: output live — green: output off"></div>
+  </div>
+</section>
+
+<section class="wide">
+  <div class="row" style="margin-top:0">
+    <button id="copybtn">Copy log</button>
+    <a id="dl" href="/api/log.csv" download>Export CSV</a>
+    <span id="logst"></span>
+  </div>
+  <canvas id="plot" width="1600" height="260" style="margin-top:8px"></canvas>
+  <div id="events"></div>
+</section>
+</main>
+
+<script>
+const $ = id => document.getElementById(id);
+const F = n => (n/1000).toFixed(3);
+let lastEvents = 0;
+let plot = {v:[], i:[], first:"", last:""};   // the whole log, downsampled
+let plotAt = 0;
+let on = false;
+let st = null;                 // last setpoints (mV, mA)
+const dirty = {vset:false, iset:false};
+let appliedAt = 0;
+
+function msg(t) { $("msg").textContent = t; setTimeout(() => msg(""), 4000); }
+
+async function post(path, body) {
+  const r = await fetch(path, {method:"POST",
+    headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)});
+  if (!r.ok) { const j = await r.json().catch(() => ({})); throw new Error(j.error || r.status); }
+  return r.json();
+}
+
+/* ---- setpoints: explicit Apply, locked while the output is on ---- */
+function mark() { dirty[this.id] = true; $("apply").classList.add("dirty"); }
+$("vset").addEventListener("input", mark);
+$("iset").addEventListener("input", mark);
+for (const id of ["vset", "iset"]) {           // Escape reverts the field
+  $(id).addEventListener("keydown", e => {
+    if (e.key === "Escape" && st) {
+      $(id).value = (st[id]/1000).toFixed(3);
+      dirty[id] = false; $("apply").classList.remove("dirty");
+    }
+  });
+}
+$("apply").onclick = async () => {
+  const v = Math.round(+$("vset").value * 1000);
+  const i = Math.round(+$("iset").value * 1000);
+  if (!(v > 0 && v <= 20000) || !(i >= 0 && i <= 5500)) { msg("value out of range"); return; }
+  try {
+    await post("/api/apply", {vset:v, iset:i, output:on});
+    dirty.vset = dirty.iset = false;
+    $("apply").classList.remove("dirty");
+    appliedAt = Date.now();
+    msg("applied");
+  } catch (e) { msg("failed: " + e.message); }
+};
+
+/* ---- output: slide to confirm (drag fully right; Enter/End works too;
+        one click while on switches off) ---- */
+const sl = $("outslider");
+let dragging = false, moved = false;
+
+function fill() {
+  sl.style.background = `linear-gradient(90deg,#24435c ${sl.value}%,#0d1116 ${sl.value}%)`;
+}
+async function setOut(o) {
+  try {
+    await post("/api/apply", {output:o,
+      vset:Math.round(+$("vset").value * 1000),
+      iset:Math.round(+$("iset").value * 1000)});
+  } catch (e) { msg("failed: " + e.message); }
+}
+sl.addEventListener("pointerdown", () => { dragging = true; moved = false;
+  if (on) setOut(false); });                   // one click switches off
+sl.addEventListener("pointermove", () => { if (dragging) { moved = true; fill(); } });
+sl.addEventListener("pointerup",   () => { dragging = false; });
+sl.addEventListener("change", () => {          // release: commit only off a full drag
+  if (!on && +sl.value >= 100 && moved) setOut(true);
+  else if (!on) sl.value = 0;                  // a tap or a short drag springs back
+  fill();
+});
+sl.addEventListener("keydown", e => {          // the no-drag path (WCAG 2.5.7)
+  if (!on && (e.key === "Enter" || e.key === " " || e.key === "End")) {
+    e.preventDefault();
+    setOut(true);
+  }
+});
+
+/* ---- log: copy to clipboard ---- */
+$("copybtn").onclick = async () => {
+  try {
+    await navigator.clipboard.writeText(await (await fetch("/api/log.csv")).text());
+    msg("log copied to the clipboard");
+  } catch (e) { msg("copy failed: " + e.message); }
+};
+
+/* ---- log plot: the whole run, voltage over current, refreshed every 5 s.
+        Stride-sampled — a spike shorter than the stride can vanish, but the
+        table and CSV keep every row. ---- */
+async function refreshPlot() {
+  try {
+    const lines = (await (await fetch("/api/log.csv")).text()).trim().split("\n");
+    if (lines.length < 2) return;
+    const data = lines.slice(1).map(l => l.split(","));
+    const stride = Math.max(1, Math.floor(data.length / 1600));
+    const v = [], i = [];
+    for (let k = 0; k < data.length; k += stride) {
+      v.push(+data[k][1] / 1000);
+      i.push(+data[k][2] / 1000);
+    }
+    plot = {v, i, first: data[0][0].slice(11, 19),
+            last: data[data.length - 1][0].slice(11, 19)};
+    draw();
+  } catch (e) { }
+}
+
+function draw() {
+  const c = $("plot"), ctx = c.getContext("2d");
+  ctx.clearRect(0, 0, c.width, c.height);
+  const n = plot.v.length;
+  if (n < 2) return;
+  const H = c.height / 2;
+  const strip = (arr, color, name, unit, top) => {
+    const max = Math.max(...arr) * 1.1 || 0.1;
+    ctx.strokeStyle = "#1c242e"; ctx.lineWidth = 2;
+    for (const f of [0.25, 0.5, 0.75]) {
+      const y = top*H + H*f;
+      ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(c.width, y); ctx.stroke();
+    }
+    ctx.font = "24px system-ui"; ctx.fillStyle = color;
+    ctx.fillText(`${name}  max ${Math.max(...arr).toFixed(3)} ${unit}`,
+                 10, top*H + 28);
+    ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.beginPath();
+    for (let k = 0; k < arr.length; k++) {
+      const x = k / (arr.length - 1) * c.width;
+      const y = top*H + H - 10 - arr[k] / max * (H - 24);
+      k ? ctx.lineTo(x, y) : ctx.moveTo(x, y);
+    }
+    ctx.stroke();
+  };
+  strip(plot.v, "#39c2ff", "V", "V", 0);
+  strip(plot.i, "#f87171", "I", "A", 1);
+  ctx.font = "22px system-ui"; ctx.fillStyle = "#7d8b99";
+  ctx.fillText(plot.first, 10, c.height - 8);
+  ctx.fillText(plot.last, c.width - 10 - ctx.measureText(plot.last).width,
+               c.height - 8);
+}
+
+async function tick() {
+  try {
+    const s = await (await fetch("/api/status")).json();
+    $("conn").textContent = s.connected ? "" : "— supply not connected";
+    document.querySelectorAll("button").forEach(b => b.disabled = !s.connected);
+    sl.disabled = !s.connected;
+    if (s.events && s.events.length !== lastEvents) {
+      lastEvents = s.events.length;
+      const box = $("events");
+      box.innerHTML = s.events.map(l => `<div>${l}</div>`).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+    if (s.device) $("dev").textContent =
+      `${s.device.type} hw${s.device.hdw} fw${s.device.app} sn ${s.device.sn}`;
+    if (s.info && s.set) {
+      const i = s.info;
+      st = s.set;
+      on = st.state > 0;
+      $("vout").textContent = F(i.vout);
+      $("iout").textContent = F(i.iout);
+      $("vset_r").textContent = F(st.vset);
+      $("iset_r").textContent = F(st.iset);
+      $("vin").textContent = F(i.vin);
+      $("temp").textContent = (i.temp1/10).toFixed(1);
+      $("mode").textContent = `0x${i.out_mode.toString(16)}${i.work_st ? " fault" : ""}`;
+      $("state").textContent = on
+        ? "OUTPUT ON — closing this page does not turn it off"
+        : "output off";
+      $("state").className = on ? "on" : "";
+      $("lamp").className = on ? "on" : "off";
+      sl.classList.toggle("on", on);
+      if (!dragging) { sl.value = on ? 100 : 0; fill(); }
+      // setpoints lock while the output is on
+      for (const id of ["vset", "iset"]) $(id).disabled = on;
+      $("apply").disabled = on;
+      // fields follow the device unless focused, edited, or just applied
+      for (const k of ["vset", "iset", "ovp", "ocp"]) {
+        if (document.activeElement === $(k) || dirty[k] ||
+            Date.now() - appliedAt < 1200) continue;
+        $(k).value = (st[k]/1000).toFixed(3);
+      }
+      $("logst").textContent = s.log_file
+        ? `${s.log_rows} rows — one row per 0.5 s — ${s.log_file.split("/").pop()}`
+        : "";
+      if (Date.now() - plotAt > 5000) { plotAt = Date.now(); refreshPlot(); }
+    }
+  } catch (e) { $("conn").textContent = "— server unreachable"; }
+}
+setInterval(tick, 300);
+tick();
+</script>
+</body>
+</html>
